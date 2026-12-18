@@ -103,4 +103,12 @@ export class User {
 
   @Column({ type: 'boolean', default: false, nullable:true })
   isTwoFactorEnabled: boolean;
+
+  // Link to this person's Rocket.Chat account, set the first time they open
+  // chat. Email is how the account is found; this id is what we use after.
+  @Column({ type: 'varchar', nullable: true })
+  rocketChatUserId: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  rocketChatUsername: string | null;
 }

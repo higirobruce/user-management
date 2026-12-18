@@ -18,6 +18,7 @@ import {
 import { EmailNotificationService } from 'src/email-notification/email-notification.service';
 import { isUUID } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
+import { ChatService } from '../chat/chat.service';
 
 authenticator.options = { step: 120, window: 2 };
 
@@ -28,6 +29,7 @@ export class UsersService {
     private readonly jwtService: JwtService,
     private readonly emailNotificationService: EmailNotificationService,
     private readonly configService: ConfigService,
+    private readonly chatService: ChatService,
   ) {}
 
   async generateTwoFactorSecret(user: User) {
@@ -55,7 +57,7 @@ export class UsersService {
       'Your 2FA Code',
       htmlContent,
       [],
-      ''
+      '',
     );
   }
 
@@ -75,7 +77,9 @@ export class UsersService {
       password: hashedPassword,
     });
 
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    this.chatService.provisionAccount(saved);
+    return saved;
   }
 
   async findAll(): Promise<User[]> {
@@ -185,11 +189,14 @@ export class UsersService {
     for (const user of leaders) {
       const key = (user.ministry ?? '').trim();
       if (!key) continue;
-      const bucket =
-        grouped.get(key.toLowerCase()) ??
-        { ministry: key, ministers: [], permanentSecretaries: [] };
+      const bucket = grouped.get(key.toLowerCase()) ?? {
+        ministry: key,
+        ministers: [],
+        permanentSecretaries: [],
+      };
       if (user.role === UserRole.MINISTER) bucket.ministers.push(user);
-      else if (user.role === UserRole.PS) bucket.permanentSecretaries.push(user);
+      else if (user.role === UserRole.PS)
+        bucket.permanentSecretaries.push(user);
       grouped.set(key.toLowerCase(), bucket);
     }
     return Array.from(grouped.values());
@@ -208,8 +215,28 @@ export class UsersService {
       }
     }
 
+    const previous = {
+      status: user.status,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+    };
     Object.assign(user, updateUserDto);
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    if (
+      saved.email !== previous.email ||
+      saved.firstName !== previous.firstName ||
+      saved.lastName !== previous.lastName
+    ) {
+      await this.chatService.syncAccountProfile(saved, previous.email);
+    }
+    if (saved.status !== previous.status) {
+      await this.chatService.setAccountActive(
+        saved,
+        saved.status === UserStatus.ACTIVE,
+      );
+    }
+    return saved;
   }
 
   async requestPasswordChange(email: string): Promise<void> {
@@ -236,12 +263,14 @@ export class UsersService {
         <p>If you did not request this change, please contact support immediately.</p>
       `,
       [],
-      ''
+      '',
     );
   }
 
   async resetPassword(token: string, password: string): Promise<void> {
-    const user = await this.userRepository.findOne({ where: { passwordResetToken: token } });
+    const user = await this.userRepository.findOne({
+      where: { passwordResetToken: token },
+    });
 
     if (!user || user.passwordResetExpires < new Date()) {
       throw new Error('Invalid or expired password reset token');
@@ -254,8 +283,6 @@ export class UsersService {
     user.refreshToken = null; // Invalidate all sessions
     await this.userRepository.save(user);
   }
-
-    
 
   async changePassword(
     userId: string,
@@ -289,23 +316,35 @@ export class UsersService {
 
   async remove(id: string): Promise<void> {
     const user = await this.findOne(id);
+    // remove() strips the id from the entity it is given.
+    const removed = { ...user } as User;
     await this.userRepository.remove(user);
+    // Deactivated, not deleted: deleting a chat account can take the
+    // person's messages out of shared rooms with it.
+    await this.chatService.setAccountActive(removed, false);
   }
 
   async deactivate(id: string): Promise<User> {
     const user = await this.findOne(id);
     user.status = UserStatus.INACTIVE;
     user.refreshToken = null; // Invalidate all sessions
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    await this.chatService.setAccountActive(saved, false);
+    return saved;
   }
 
   async activate(id: string): Promise<User> {
     const user = await this.findOne(id);
     user.status = UserStatus.ACTIVE;
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    await this.chatService.setAccountActive(saved, true);
+    return saved;
   }
 
-  async verifyTwoFactorAuthentication(user: User, otp: string): Promise<boolean> {
+  async verifyTwoFactorAuthentication(
+    user: User,
+    otp: string,
+  ): Promise<boolean> {
     return authenticator.verify({
       token: otp,
       secret: user.email,

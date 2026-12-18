@@ -15,6 +15,7 @@ import { PmsModule } from './pms/pms.module';
 import { EventModule } from './cabinet-event/event.module';
 import { ActivityLogModule } from './activity-log/activity-log.module';
 import { JogetModule } from './joget/joget.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { JogetModule } from './joget/joget.module';
     NotificationModule,
     ActivityLogModule,
     JogetModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [

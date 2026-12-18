@@ -6,6 +6,7 @@
     "dist",
     "**/*spec.ts",
     "joget-smoke.ts",
-    "joget-standalone.ts"
+    "joget-standalone.ts",
+    "chat-smoke.ts"
   ]
 }

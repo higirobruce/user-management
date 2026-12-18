@@ -64,5 +64,10 @@ joget-file-proxy-guide.md
 joget-smoke.ts
 joget-standalone.ts
 
+# Live smoke test of the chat layer; creates and deletes a user and a room on
+# whatever Rocket.Chat .env points at.
+chat-smoke.ts
+
 # Reference documents — not pushed
 doc/
+.env.bak-*

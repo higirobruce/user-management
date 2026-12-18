@@ -70,11 +70,19 @@ services:
       - JOGET_APP_ID=${JOGET_APP_ID}
       - JOGET_REPORTS_DATALIST_ID=${JOGET_REPORTS_DATALIST_ID}
       - JOGET_FILE_COLUMN=${JOGET_FILE_COLUMN}
+      - ROCKETCHAT_URL=${ROCKETCHAT_URL}
+      - ROCKETCHAT_ADMIN_USER_ID=${ROCKETCHAT_ADMIN_USER_ID}
+      - ROCKETCHAT_ADMIN_TOKEN=${ROCKETCHAT_ADMIN_TOKEN}
+      - ROCKETCHAT_CREATE_TOKEN_SECRET=${ROCKETCHAT_CREATE_TOKEN_SECRET}
+      - ROCKETCHAT_CABINET_ROOM=${ROCKETCHAT_CABINET_ROOM}
 
     depends_on:
       - postgres
     networks:
       - user_management_network
+      # Rocket.Chat's own network, so the app reaches it at http://rocketchat:3000
+      # without Rocket.Chat being published anywhere.
+      - rocketchat_network
     # volumes:
     #   - ./:/app
     #   - /app/node_modules
@@ -129,3 +137,7 @@ volumes:
 networks:
   user_management_network:
     driver: bridge
+  # Created by the Rocket.Chat stack on the same server. Compose will refuse
+  # to start the app if it does not exist: `docker network create rocketchat_network`.
+  rocketchat_network:
+    external: true
